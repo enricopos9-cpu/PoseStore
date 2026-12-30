@@ -9,7 +9,7 @@ struct PoseStoreApp: App {
     }
 }
 
-private enum SectionTab: Hashable { case library, catalog, profiles, settings }
+private enum SectionTab: Hashable { case library, explore, catalog, profiles, settings }
 
 struct Home: View {
     private static let store = Library(root: URL.applicationSupportDirectory.appendingPathComponent("Packages"))
@@ -55,6 +55,10 @@ struct Home: View {
             }
             .tabItem { Label("Libreria", systemImage: "square.grid.2x2") }
             .tag(SectionTab.library)
+
+            Explore(library: Self.store, records: records) { await load() }
+                .tabItem { Label("Esplora", systemImage: "safari") }
+                .tag(SectionTab.explore)
 
             CatalogView()
                 .tabItem { Label("Catalogo", systemImage: "square.stack.3d.up") }
@@ -162,7 +166,7 @@ struct Home: View {
                     let file = try await Self.store.export(record, to: URL.documentsDirectory)
                     Feedback.success.play()
                     failure = "Copia pronta · " + file.lastPathComponent +
-                        "\n\nCollega il cavo. Sul PC apri Dispositivi Apple → File → PoseStore, seleziona la copia e scegli Salva. Aprila con Pose’s Ipa Loader. Dopo il trasferimento puoi eliminare la copia da File."
+                        "\n\nCollega il cavo. Nel Loader sul PC scegli Importa da PoseStore, seleziona la copia e premi Installa. Dopo il trasferimento puoi eliminare la copia da File."
                 } catch is CancellationError {} catch { Feedback.warning.play(); failure = error.localizedDescription }
             }
         }

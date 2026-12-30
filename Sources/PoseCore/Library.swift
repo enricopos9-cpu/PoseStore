@@ -98,7 +98,7 @@ actor Library {
         return result
     }
 
-    func add(_ source: URL, progress: @Sendable (Int, Int?) -> Void = { _, _ in }) throws {
+    func add(_ source: URL, expected: (String, Release)? = nil, progress: @Sendable (Int, Int?) -> Void = { _, _ in }) throws {
         let scoped = source.startAccessingSecurityScopedResource()
         defer { if scoped { source.stopAccessingSecurityScopedResource() } }
         guard source.isFileURL, source.pathExtension.lowercased() == "ipa" else {
@@ -118,6 +118,12 @@ actor Library {
         defer { try? output.close() }
         let id = try digest(source, copyingTo: output) { progress($0, size) }
         try Task.checkCancellation()
+        let verified: PackageInfo?
+        if let (bundle, release) = expected {
+            let metadata = try Inspector.inspect(copy)
+            try release.check(metadata, bundle: bundle, digest: id)
+            verified = metadata
+        } else { verified = nil }
         let destination = root.appendingPathComponent(id)
         if fm.fileExists(atPath: destination.path) {
             let originals = try fm.contentsOfDirectory(at: destination, includingPropertiesForKeys: nil)
@@ -125,7 +131,7 @@ actor Library {
             guard originals.count <= 1 else { throw InspectionError.ambiguous }
             if let existing = originals.first, try digest(existing) == id { throw InspectionError.duplicate }
             // Only restore a missing or altered copy from its exact original.
-            let restored = try Inspector.inspect(copy)
+            let restored = try verified ?? Inspector.inspect(copy)
             try Task.checkCancellation()
             if let existing = originals.first {
                 _ = try fm.replaceItemAt(existing, withItemAt: copy)
@@ -135,7 +141,7 @@ actor Library {
             try JSONEncoder().encode(restored).write(to: destination.appendingPathComponent("info.json"), options: .atomic)
             return
         }
-        let info = try Inspector.inspect(copy)
+        let info = try verified ?? Inspector.inspect(copy)
         try JSONEncoder().encode(info).write(to: stage.appendingPathComponent("info.json"))
         try Task.checkCancellation()
         try fm.moveItem(at: stage, to: destination)
@@ -159,7 +165,7 @@ actor Library {
         }
         try Task.checkCancellation()
         try fm.createDirectory(at: documents, withIntermediateDirectories: true)
-        let name = "Pose-" + String(record.info.bundle.prefix(70)) + "-" + String(record.id.prefix(12))
+        let name = "Pose-" + String(record.info.bundle.prefix(70)) + "-" + record.id
         let target = documents.appendingPathComponent(name + ".ipa")
         if fm.fileExists(atPath: target.path) {
             let attributes = try target.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])

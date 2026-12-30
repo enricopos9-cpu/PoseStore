@@ -2,7 +2,17 @@
 
 Prototipo SwiftUI per iPhone e iPad, da iOS 17. Progetto separato da [Pose's Ipa Loader per Windows](https://github.com/enricopos9-cpu/PoseIpaLoader).
 
-## Versione 0.5.0 in sviluppo
+## Versione 0.6.0 in sviluppo
+
+In **Esplora → +** inserisci l’URL HTTPS di un indice JSON pubblico di cui ti fidi. Sono supportati più indici con name e apps, ciascuna app con name, bundleIdentifier e versions in ordine dalla più recente. Ogni versione richiede version e downloadURL HTTPS. Sono riconosciuti anche versione e URL direttamente sulla scheda. Le voci non valide vengono saltate. Se non rimane alcuna voce valida, la copia precedente viene conservata.
+
+Usa la freccia circolare per rileggere gli indici. Le schede restano disponibili offline. Preferite raggruppa per bundle ID. Novità confronta la prima versione compatibile con i requisiti iOS dichiarati e la versione più alta in libreria, con ordinamento numerico. Non distingue build con la stessa versione, non legge lo stato di installazione e non aggiorna automaticamente le app.
+
+Il download controlla ID, versione e SHA-256 se dichiarato. Non autentica la sorgente. Nessun servizio centrale PoseStore è necessario, ma ogni aggiornamento o download contatta il relativo fornitore. Limiti di 5 MiB e 5000 app per indice, 4 GiB per IPA. Prevedi spazio per il download e la copia locale.
+
+Per installare scegli **Prepara per Windows**, collega via USB e usa **Importa da PoseStore** nel Loader aggiornato. Vengono elencate solo le esportazioni con impronta completa. Seleziona quella desiderata, controlla il riepilogo e premi **Installa**. Firma e rinnovi avvengono sul PC. La procedura manuale sotto rimane disponibile.
+
+## Versione 0.5.0
 
 Con Xcode 26, navigazione nativa e controlli flottanti Liquid Glass su iOS 26. Materiali standard sui sistemi precedenti. In Impostazioni puoi provare e disattivare separatamente i suoni e il feedback tattile. I tre effetti sono generati da Scripts/sounds.py e inclusi nell’app.
 
