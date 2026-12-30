@@ -9,7 +9,7 @@ struct PoseStoreApp: App {
     }
 }
 
-private enum SectionTab: Hashable { case library, profiles, settings }
+private enum SectionTab: Hashable { case library, catalog, profiles, settings }
 
 struct Home: View {
     private static let store = Library(root: URL.applicationSupportDirectory.appendingPathComponent("Packages"))
@@ -53,6 +53,10 @@ struct Home: View {
             }
             .tabItem { Label("Libreria", systemImage: "square.grid.2x2") }
             .tag(SectionTab.library)
+
+            CatalogView()
+                .tabItem { Label("Catalogo", systemImage: "square.stack.3d.up") }
+                .tag(SectionTab.catalog)
 
             NavigationStack {
                 Profiles(records: records, reminder: reminder)

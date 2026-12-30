@@ -2,7 +2,13 @@
 
 Prototipo SwiftUI per iPhone e iPad, da iOS 17. Progetto separato da [Pose's Ipa Loader per Windows](https://github.com/enricopos9-cpu/PoseIpaLoader).
 
-## Versione 0.3.0 in sviluppo
+## Versione 0.4.0 in sviluppo
+
+In **Catalogo** scegli un indice [Packages](https://wiki.debian.org/DebianRepository/Format) locale in UTF-8 non compresso, fino a 16 MiB e 20.000 voci. È supportato un indice alla volta. Ogni voce richiede Package, Version e Architecture. Le combinazioni duplicate vengono respinte. Il nuovo indice sostituisce quello precedente solo dopo la lettura completa.
+
+Cerca nome, ID o categoria e filtra per architettura. Il filtro include anche le voci universali all. Nei dettagli puoi leggere Depends e scegliere un file da confrontare con SHA256 e Size, se disponibile. Limite di 4 GiB. La corrispondenza riguarda i byte del file rispetto all’indice locale. Non vengono verificati la provenienza dell’indice, la struttura interna del DEB, la compatibilità o le dipendenze installate. Nessun pacchetto viene eseguito o installato.
+
+## Versione 0.3.0
 
 ### Passaggio a Windows via USB
 

@@ -5,6 +5,8 @@ final class PoseStoreUITests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
         XCTAssertTrue(app.buttons["chooseIPA"].waitForExistence(timeout: 10))
+        app.tabBars.buttons["Catalogo"].tap()
+        XCTAssertTrue(app.buttons["importCatalog"].waitForExistence(timeout: 4))
         app.tabBars.buttons["Scadenze"].tap()
         XCTAssertTrue(app.navigationBars["Scadenze"].waitForExistence(timeout: 4))
         app.tabBars.buttons["Impostazioni"].tap()
