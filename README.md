@@ -2,7 +2,13 @@
 
 Prototipo SwiftUI per iPhone e iPad, da iOS 17. Progetto separato da [Pose's Ipa Loader per Windows](https://github.com/enricopos9-cpu/PoseIpaLoader).
 
-## Versione 0.6.0 in sviluppo
+## Versione 0.7.0 in sviluppo
+
+In Scadenze scegli **Richiedi rinnovo sul PC** per PoseStore o una delle app presenti in libreria. La richiesta contiene solo l’identificativo dell’app e la data, salvati nel file condiviso Pose-Renewals.json. Sul PC seleziona il dispositivo collegato via USB, apri **Rinnovi → Richieste PoseStore** e conferma l’app. Il Loader usa la copia che ha già gestito per quel dispositivo. Rimuovi la richiesta dall’iPhone dopo l’operazione. Le richieste non effettuano firme sul telefono.
+
+Le importazioni fallite o interrotte restano in sospeso fino alla chiusura dell’app. Puoi ritentarle senza ripetere quelle completate. Se File non concede più l’accesso seleziona nuovamente l’originale. Gli errori di sorgente lasciano disponibile la copia locale e offrono un tentativo mirato. L’aggiornamento degli indici all’apertura di Esplora è opzionale. Timeout e interruzioni temporanee attivano un secondo tentativo solo per gli indici.
+
+## Versione 0.6.0
 
 In **Esplora → +** inserisci l’URL HTTPS di un indice JSON pubblico di cui ti fidi. Sono supportati più indici con name e apps, ciascuna app con name, bundleIdentifier e versions in ordine dalla più recente. Ogni versione richiede version e downloadURL HTTPS. Sono riconosciuti anche versione e URL direttamente sulla scheda. Le voci non valide vengono saltate. Se non rimane alcuna voce valida, la copia precedente viene conservata.
 

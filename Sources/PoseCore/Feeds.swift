@@ -110,7 +110,14 @@ private final class FeedTransfer: NSObject, URLSessionDownloadDelegate, @uncheck
         let session = URLSession(configuration: config)
         defer { session.finishTasksAndInvalidate() }
         let result: (URL, URLResponse)
-        do { result = try await session.download(from: url, delegate: self) }
+        do {
+            do { result = try await session.download(from: url, delegate: self) }
+            catch let failure as URLError where limit == 5_242_880 &&
+                [.networkConnectionLost, .timedOut, .cannotConnectToHost].contains(failure.code) {
+                try await Task.sleep(nanoseconds: 1_000_000_000)
+                result = try await session.download(from: url, delegate: self)
+            }
+        }
         catch {
             try Task.checkCancellation()
             if (error as? URLError)?.code == .cancelled { throw FeedError.limit }

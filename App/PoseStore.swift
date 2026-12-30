@@ -26,9 +26,11 @@ struct Home: View {
     private var busy: Bool { job != nil }
     @State private var failure: String?
     @State private var selection = SectionTab.library
+    @State private var unresolved = [URL]()
     @State private var removing: Record?
     @AppStorage("poseAudio") private var audio = true
     @AppStorage("poseHaptics") private var haptics = true
+    @AppStorage("automaticFeeds") private var automaticFeeds = false
     @AppStorage("appearance") private var theme = 0
 
     private var filtered: [Record] {
@@ -85,6 +87,11 @@ struct Home: View {
                         Toggle("Suoni dell’app", isOn: $audio)
                         Button("Prova feedback", systemImage: "waveform") { Feedback.success.play() }
                             .disabled(!audio && !haptics)
+                    }
+                    Section("Sorgenti") {
+                        Toggle("Aggiorna quando apro Esplora", isOn: $automaticFeeds)
+                        Text("Contatta solo le sorgenti aggiunte, al massimo una volta ogni sei ore per indice aggiornato. Nessuna IPA viene installata automaticamente.")
+                            .font(.footnote).foregroundStyle(.secondary)
                     }
                     Section("Controlli offline") {
                         Button("Verifica libreria", systemImage: "checkmark.shield") { verify() }
@@ -202,6 +209,15 @@ struct Home: View {
                     .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
                 }
             }
+            if !unresolved.isEmpty {
+                Section("Da completare · \(unresolved.count)") {
+                    Button("Riprova solo i file in sospeso", systemImage: "arrow.clockwise") {
+                        receive(unresolved)
+                    }
+                    Button("Scegli altre copie", systemImage: "folder") { importing = true }
+                    Button("Ignora elenco", role: .cancel) { unresolved = [] }
+                }
+            }
             if !problems.isEmpty {
                 Button("Problemi con \(problems.count) file · Controlla in Impostazioni") { selection = .settings }
             }
@@ -250,6 +266,8 @@ struct Home: View {
             defer { job = nil }
             var added = 0, duplicates = 0
             var errors = [String]()
+            var pending = unresolved.filter { !urls.contains($0) }
+            var processed = 0
             for (index, url) in urls.enumerated() {
                 if Task.isCancelled { break }
                 let current = UUID()
@@ -270,13 +288,19 @@ struct Home: View {
                     added += 1
                 } catch is CancellationError { break }
                 catch InspectionError.duplicate { duplicates += 1 }
-                catch { errors.append(url.lastPathComponent + " · " + error.localizedDescription) }
+                catch {
+                    errors.append(url.lastPathComponent + " · " + Remedy(error).text)
+                    pending.append(url)
+                }
+                processed = index + 1
             }
             token = UUID()
             let stopped = Task.isCancelled
+            pending.append(contentsOf: urls.dropFirst(processed))
+            unresolved = pending
             // A cancelled import must still display the files already committed.
             await Task { @MainActor in await load() }.value
-            if !stopped { (errors.isEmpty && added > 0 ? Feedback.success : .warning).play() }
+            if !stopped && (added > 0 || !errors.isEmpty) { (errors.isEmpty ? Feedback.success : .warning).play() }
             if stopped || duplicates > 0 || !errors.isEmpty || urls.count > 1 {
                 let summary = (stopped ? "Interrotto. " : "") +
                     "Importate: \(added) · Già presenti: \(duplicates) · Errori: \(errors.count)"

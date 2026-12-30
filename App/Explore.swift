@@ -11,6 +11,9 @@ struct Explore: View {
     @State private var adding = false
     @State private var filter = 0
     @State private var message: String?
+    @AppStorage("automaticFeeds") private var automaticFeeds = false
+    @State private var failedFeeds = [URL]()
+    @State private var retryDownload: (Release, Listing)?
     @State private var task: Task<Void, Never>?
     @State private var status = ""
     @State private var progress: Int?
@@ -74,7 +77,12 @@ struct Explore: View {
             }
         }
         .task {
-            do { feeds = try await Self.store.saved() }
+            do {
+                guard task == nil else { return }
+                feeds = try await Self.store.saved()
+                let stale = feeds.filter { $0.refreshed.timeIntervalSinceNow < -21600 }.map(\.url)
+                if automaticFeeds && !stale.isEmpty { refresh(stale) }
+            }
             catch { message = error.localizedDescription }
         }
         .alert("Sorgente HTTPS", isPresented: $adding) {
@@ -89,7 +97,13 @@ struct Explore: View {
             Button("Annulla", role: .cancel) {}
         } message: { Text("Usa solo sorgenti fidate. L’indirizzo viene salvato sul dispositivo.") }
         .alert("Esplora", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
-            Button("Chiudi", role: .cancel) {}
+            if let retryDownload {
+                Button("Riprova download") { download(retryDownload.0, app: retryDownload.1) }
+            }
+            if !failedFeeds.isEmpty {
+                Button("Riprova solo le sorgenti non aggiornate") { refresh(failedFeeds) }
+            }
+            Button("Chiudi", role: .cancel) { retryDownload = nil; failedFeeds = [] }
         } message: { Text(message ?? "") }
     }
 
@@ -176,6 +190,8 @@ struct Explore: View {
 
     private func refresh(_ urls: [URL]) {
         guard task == nil else { return }
+        failedFeeds = []
+        retryDownload = nil
         progress = nil
         task = Task { @MainActor in
             defer { task = nil }
@@ -188,15 +204,20 @@ struct Explore: View {
                     feeds.removeAll { $0.url == url }
                     feeds.append(feed)
                 } catch is CancellationError { return }
-                catch { errors.append((url.host ?? "") + " · " + error.localizedDescription) }
+                catch {
+                    failedFeeds.append(url)
+                    errors.append((url.host ?? "") + " · " + Remedy(error).text)
+                }
             }
-            if !errors.isEmpty { message = errors.joined(separator: "\n"); Feedback.warning.play() }
+            if !errors.isEmpty { message = errors.prefix(4).joined(separator: "\n") + "\nLe schede già salvate restano disponibili."; Feedback.warning.play() }
             else { Feedback.success.play() }
         }
     }
 
     private func download(_ release: Release, app: Listing) {
         guard task == nil else { return }
+        retryDownload = nil
+        failedFeeds = []
         let current = UUID()
         ticket = current
         status = app.name + " · " + release.version
@@ -216,7 +237,9 @@ struct Explore: View {
                 message = "IPA salvata in Libreria. Per la firma e l’installazione apri Prepara per Windows."
                 Feedback.success.play()
             } catch is CancellationError {} catch {
-                message = error.localizedDescription
+                let help = Remedy(error)
+                message = help.text
+                if help.retry { retryDownload = (release, app) }
                 Feedback.warning.play()
             }
         }
