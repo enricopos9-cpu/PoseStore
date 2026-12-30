@@ -11,9 +11,12 @@ struct PackageInfo: Codable, Equatable, Sendable {
 }
 
 enum InspectionError: LocalizedError {
-    case invalid, tooLarge, ambiguous, missingExecutable, corrupt, duplicate
+    case invalid, tooLarge, ambiguous, missingExecutable, corrupt, duplicate, changed, space, write
     var errorDescription: String? {
         switch self {
+        case .changed: return "La copia locale è cambiata. Reimporta l’originale per ripristinarla."
+        case .space: return "Spazio insufficiente. Libera spazio sul dispositivo e riprova."
+        case .write: return "Impossibile salvare la copia. Controlla lo spazio disponibile."
         case .invalid: return "Seleziona un file IPA con un Info.plist valido."
         case .tooLarge: return "Il pacchetto supera i limiti di importazione."
         case .ambiguous: return "Il pacchetto contiene percorsi ambigui o più app principali."
@@ -61,6 +64,7 @@ enum Inspector {
         var main: Entry?
         var total: UInt64 = 0
         for item in archive {
+            try Task.checkCancellation()
             let path = item.path
             guard paths.count < 60000, path.utf8.count < 1024,
                   item.uncompressedSize <= 12_884_901_888 - total else { throw InspectionError.tooLarge }

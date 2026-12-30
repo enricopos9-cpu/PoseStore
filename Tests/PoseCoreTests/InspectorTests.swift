@@ -80,4 +80,46 @@ final class InspectorTests: XCTestCase {
         XCTAssertTrue(after.isEmpty)
         XCTAssertTrue(FileManager.default.fileExists(atPath: url.path))
     }
+
+    func testRepairIndexAndDiscardInterruptedImport() async throws {
+        let root = dir.appendingPathComponent("local")
+        let library = Library(root: root)
+        try await library.add(archive())
+        let before = try await library.items()
+        let record = try XCTUnwrap(before.first)
+        let index = record.file.deletingLastPathComponent().appendingPathComponent("info.json")
+        try Data([0]).write(to: index)
+        let partial = root.appendingPathComponent(".incoming-test")
+        try FileManager.default.createDirectory(at: partial, withIntermediateDirectories: false)
+        let scan = try await library.scan()
+        XCTAssertEqual(scan.repaired, 1)
+        XCTAssertEqual(scan.records.first?.info, record.info)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: partial.path))
+        let reopened = try await library.scan()
+        XCTAssertEqual(reopened.repaired, 0)
+    }
+
+    func testAlteredCopyIsIsolatedUntilRestored() async throws {
+        let root = dir.appendingPathComponent("local")
+        let library = Library(root: root)
+        let url = try archive()
+        try await library.add(url)
+        let before = try await library.items()
+        let record = try XCTUnwrap(before.first)
+        var data = try Data(contentsOf: url)
+        data[0] ^= 1
+        try data.write(to: record.file)
+        let other = dir.appendingPathComponent("other.ipa")
+        try FileManager.default.moveItem(at: url, to: other)
+        try await library.add(archive(extra: "other.txt"))
+        let scan = try await library.scan(verify: true)
+        XCTAssertEqual(scan.records.count, 1)
+        XCTAssertEqual(scan.problems.count, 1)
+        let reopened = try await library.items()
+        XCTAssertEqual(reopened.count, 1)
+        try await library.add(other)
+        let restored = try await library.scan(verify: true)
+        XCTAssertEqual(restored.records.count, 2)
+        XCTAssertTrue(restored.problems.isEmpty)
+    }
 }

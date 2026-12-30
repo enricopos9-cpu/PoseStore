@@ -25,28 +25,80 @@ actor Library {
         try folder.setResourceValues(options)
     }
 
-    func items() throws -> [Record] {
-        try prepare()
-        let folders = try fm.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)
+    struct Scan: Sendable {
         var records = [Record]()
-        for folder in folders {
+        var problems = [String]()
+        var repaired = 0
+    }
+
+    func items() throws -> [Record] { try scan().records }
+
+    private func digest(_ url: URL, copyingTo output: FileHandle? = nil,
+                        progress: @Sendable (Int) -> Void = { _ in }) throws -> String {
+        let input = try FileHandle(forReadingFrom: url)
+        defer { try? input.close() }
+        var hash = SHA256()
+        var bytes = 0
+        while let block = try input.read(upToCount: 1024 * 1024), !block.isEmpty {
+            try Task.checkCancellation()
+            bytes += block.count
+            guard bytes <= 4_294_967_296 else { throw InspectionError.tooLarge }
+            hash.update(data: block)
+            do { try output?.write(contentsOf: block) }
+            catch let error as CocoaError where error.code == .fileWriteOutOfSpace { throw InspectionError.space }
+            progress(bytes)
+        }
+        try output?.synchronize()
+        return hash.finalize().map { String(format: "%02x", $0) }.joined()
+    }
+
+    func scan(verify: Bool = false) throws -> Scan {
+        try prepare()
+        var result = Scan()
+        for folder in try fm.contentsOfDirectory(at: root, includingPropertiesForKeys: nil) {
+            try Task.checkCancellation()
             let id = folder.lastPathComponent
             if id.hasPrefix(".incoming-") {
                 try? fm.removeItem(at: folder)
                 continue
             }
-            guard id.count == 64, id.allSatisfy(\.isHexDigit),
-                  let data = try? Data(contentsOf: folder.appendingPathComponent("info.json")),
-                  let info = try? JSONDecoder().decode(PackageInfo.self, from: data),
-                  let file = try fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
-                    .first(where: { $0.pathExtension.lowercased() == "ipa" }) else { continue }
-            let date = try folder.resourceValues(forKeys: [.creationDateKey]).creationDate ?? .distantPast
-            records.append(Record(id: id, info: info, date: date, file: file))
+            guard id.count == 64, id.allSatisfy(\.isHexDigit) else { continue }
+            var name = String(id.prefix(8))
+            do {
+                let files = try fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
+                    .filter { $0.pathExtension.lowercased() == "ipa" }
+                guard files.count == 1, let file = files.first else { throw InspectionError.invalid }
+                name = file.lastPathComponent
+                let index = folder.appendingPathComponent("info.json")
+                let cached = (try? Data(contentsOf: index)).flatMap {
+                    try? JSONDecoder().decode(PackageInfo.self, from: $0)
+                }
+                let size = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize
+                let info: PackageInfo
+                if !verify, let cached, let size, cached.bytes == Int64(size) {
+                    info = cached
+                } else {
+                    guard try digest(file) == id else {
+                        // Never trust a stale cache on the next launch.
+                        try? fm.removeItem(at: index)
+                        throw InspectionError.changed
+                    }
+                    info = try Inspector.inspect(file)
+                    if cached != info {
+                        try JSONEncoder().encode(info).write(to: index, options: .atomic)
+                        result.repaired += 1
+                    }
+                }
+                let date = try folder.resourceValues(forKeys: [.creationDateKey]).creationDate ?? .distantPast
+                result.records.append(Record(id: id, info: info, date: date, file: file))
+            } catch is CancellationError { throw CancellationError() }
+            catch { result.problems.append(name + " · " + error.localizedDescription) }
         }
-        return records.sorted { $0.date > $1.date }
+        result.records.sort { $0.date > $1.date }
+        return result
     }
 
-    func add(_ source: URL) throws {
+    func add(_ source: URL, progress: @Sendable (Int, Int?) -> Void = { _, _ in }) throws {
         let scoped = source.startAccessingSecurityScopedResource()
         defer { if scoped { source.stopAccessingSecurityScopedResource() } }
         guard source.isFileURL, source.pathExtension.lowercased() == "ipa" else {
@@ -57,26 +109,35 @@ actor Library {
         try fm.createDirectory(at: stage, withIntermediateDirectories: false)
         defer { try? fm.removeItem(at: stage) }
         let copy = stage.appendingPathComponent(source.lastPathComponent)
-        let input = try FileHandle(forReadingFrom: source)
-        defer { try? input.close() }
-        guard fm.createFile(atPath: copy.path, contents: nil) else { throw InspectionError.invalid }
+        let size = try source.resourceValues(forKeys: [.fileSizeKey]).fileSize
+        if let size {
+            guard size <= 4_294_967_296 else { throw InspectionError.tooLarge }
+        }
+        guard fm.createFile(atPath: copy.path, contents: nil) else { throw InspectionError.write }
         let output = try FileHandle(forWritingTo: copy)
         defer { try? output.close() }
-        var hash = SHA256()
-        var bytes = 0
-        while let block = try input.read(upToCount: 1024 * 1024), !block.isEmpty {
-            try Task.checkCancellation()
-            bytes += block.count
-            guard bytes <= 4_294_967_296 else { throw InspectionError.tooLarge }
-            hash.update(data: block)
-            try output.write(contentsOf: block)
-        }
-        try output.synchronize()
-        let id = hash.finalize().map { String(format: "%02x", $0) }.joined()
+        let id = try digest(source, copyingTo: output) { progress($0, size) }
+        try Task.checkCancellation()
         let destination = root.appendingPathComponent(id)
-        guard !fm.fileExists(atPath: destination.path) else { throw InspectionError.duplicate }
+        if fm.fileExists(atPath: destination.path) {
+            let originals = try fm.contentsOfDirectory(at: destination, includingPropertiesForKeys: nil)
+                .filter { $0.pathExtension.lowercased() == "ipa" }
+            guard originals.count <= 1 else { throw InspectionError.ambiguous }
+            if let existing = originals.first, try digest(existing) == id { throw InspectionError.duplicate }
+            // Only restore a missing or altered copy from its exact original.
+            let restored = try Inspector.inspect(copy)
+            try Task.checkCancellation()
+            if let existing = originals.first {
+                _ = try fm.replaceItemAt(existing, withItemAt: copy)
+            } else {
+                try fm.moveItem(at: copy, to: destination.appendingPathComponent(source.lastPathComponent))
+            }
+            try JSONEncoder().encode(restored).write(to: destination.appendingPathComponent("info.json"), options: .atomic)
+            return
+        }
         let info = try Inspector.inspect(copy)
         try JSONEncoder().encode(info).write(to: stage.appendingPathComponent("info.json"))
+        try Task.checkCancellation()
         try fm.moveItem(at: stage, to: destination)
     }
 

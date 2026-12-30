@@ -2,14 +2,23 @@
 
 Prototipo SwiftUI per iPhone e iPad, da iOS 17. Progetto separato da [Pose's Ipa Loader per Windows](https://github.com/enricopos9-cpu/PoseIpaLoader).
 
-## Funzioni della prima versione
+## Versione 0.2.0 in sviluppo
+
+La libreria funziona senza un server PoseStore. Per lavorare offline scegli IPA già scaricate in File. Un provider cloud potrebbe richiedere Internet per scaricare gli originali.
+
+- Seleziona più file insieme. Le copie vengono elaborate una alla volta, con percentuale quando la dimensione è disponibile. Annullando si conservano i pacchetti già completati. Un errore non interrompe la coda.
+- In Impostazioni, usa **Verifica libreria** per rileggere le copie e confrontarle con le impronte SHA-256 calcolate durante l’importazione. Per ripristinare una copia alterata seleziona di nuovo lo stesso originale. Questa verifica rileva variazioni locali e non autentica il produttore.
+- All’apertura gli indici mancanti o illeggibili vengono ricostruiti dalle copie integre. Le copie problematiche vengono segnalate separatamente.
+- Nei dettagli trovi l’impronta e un avviso se la versione minima di iOS dichiarata supera quella del dispositivo.
+
+## Funzioni
 
 - Importazione di IPA dall’app File, indicizzazione locale e ricerca per nome o bundle ID.
 - Controlli su struttura, percorsi, eseguibile dichiarato e metadati. I file dell’app importata non vengono eseguiti né estratti nel filesystem.
 - Riconoscimento delle copie identiche. Le copie nella libreria sono escluse dal backup. La rimozione non altera il file di origine.
 - Dettaglio delle versioni, requisiti iOS e condivisione delle copie locali.
 - Date dei profili incorporati nei pacchetti, distinte dalla scadenza della copia installata di PoseStore.
-- Avviso locale facoltativo per PoseStore 24 ore prima della scadenza, se la data è leggibile. Riprogrammare l’avviso dopo una nuova firma.
+- Avviso locale facoltativo per PoseStore 24 ore prima della scadenza, se la data è leggibile. Quando riapri PoseStore dopo una nuova firma, aggiorna il promemoria se attivo.
 - Tema di sistema, chiaro e scuro. Interfaccia italiana e controlli di navigazione nativi.
 
 ## Limiti

@@ -13,10 +13,17 @@ private enum SectionTab: Hashable { case library, profiles, settings }
 
 struct Home: View {
     private static let store = Library(root: URL.applicationSupportDirectory.appendingPathComponent("Packages"))
+    @StateObject private var reminder = Reminder()
     @State private var records: [Record] = []
     @State private var search = ""
     @State private var importing = false
-    @State private var busy = false
+    @State private var job: Task<Void, Never>?
+    @State private var stage = ""
+    @State private var percent: Int?
+    @State private var token = UUID()
+    @State private var problems = [String]()
+    @Environment(\.scenePhase) private var phase
+    private var busy: Bool { job != nil }
     @State private var failure: String?
     @State private var selection = SectionTab.library
     @State private var removing: Record?
@@ -48,7 +55,7 @@ struct Home: View {
             .tag(SectionTab.library)
 
             NavigationStack {
-                Profiles(records: records)
+                Profiles(records: records, reminder: reminder)
                     .navigationDestination(for: Record.self) { PackageDetails(record: $0) }
             }
             .tabItem { Label("Scadenze", systemImage: "calendar.badge.clock") }
@@ -62,6 +69,13 @@ struct Home: View {
                             Text("Chiaro").tag(1)
                             Text("Scuro").tag(2)
                         }.pickerStyle(.segmented)
+                    }
+                    Section("Controlli offline") {
+                        Button("Verifica libreria", systemImage: "checkmark.shield") { verify() }
+                            .disabled(busy)
+                        Text("Confronta ogni IPA con l’impronta SHA-256 salvata all’importazione e ricostruisce gli indici mancanti. Non verifica la firma Apple.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                        ForEach(problems.indices, id: \.self) { i in Text(problems[i]) }
                     }
                     Section("Spazio locale") {
                         LabeledContent("Pacchetti", value: "\(records.count)")
@@ -83,17 +97,29 @@ struct Home: View {
         }
         .preferredColorScheme(theme == 0 ? nil : (theme == 1 ? .light : .dark))
         .task { await load() }
+        .task(id: phase) {
+            if phase == .active { await reminder.refresh() }
+        }
+        .disabled(busy)
         .overlay {
             if busy {
-                ProgressView("Analisi del pacchetto…")
-                    .padding(24).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 22))
+                VStack(spacing: 14) {
+                    Text(stage).font(.headline).lineLimit(3)
+                    if let percent {
+                        ProgressView(value: Double(percent), total: 100)
+                        Text("\(percent)%").monospacedDigit()
+                    } else { ProgressView() }
+                    Button("Annulla", role: .cancel) { job?.cancel() }
+                }
+                .padding(24).frame(maxWidth: 320)
+                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 22))
             }
         }
-        .fileImporter(isPresented: $importing, allowedContentTypes: [.data]) { result in
+        .fileImporter(isPresented: $importing, allowedContentTypes: [.data], allowsMultipleSelection: true) { result in
             do { receive(try result.get()) }
             catch { failure = error.localizedDescription }
         }
-        .onOpenURL { receive($0) }
+        .onOpenURL { receive([$0]) }
         .alert("PoseStore", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
             Button("Chiudi", role: .cancel) {}
         } message: { Text(failure ?? "") }
@@ -139,6 +165,9 @@ struct Home: View {
                     .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
                 }
             }
+            if !problems.isEmpty {
+                Button("Problemi con \(problems.count) file · Controlla in Impostazioni") { selection = .settings }
+            }
             Section("Pacchetti") {
                 if filtered.isEmpty {
                     Text(search.isEmpty ? "Nessuna IPA importata" : "Nessun risultato").foregroundStyle(.secondary)
@@ -153,22 +182,70 @@ struct Home: View {
         }
     }
 
-    @MainActor private func load() async {
-        do { records = try await Self.store.items() }
-        catch { failure = error.localizedDescription }
+    @MainActor private func load(verify: Bool = false) async {
+        do {
+            let scan = try await Self.store.scan(verify: verify)
+            records = scan.records
+            problems = scan.problems
+            if verify || scan.repaired > 0 {
+                failure = "IPA leggibili: \(records.count) · Indici riparati: \(scan.repaired) · Problemi: \(problems.count)"
+            }
+        } catch is CancellationError {} catch { failure = error.localizedDescription }
     }
 
-    private func receive(_ url: URL) {
-        guard !busy else { failure = "Attendi la fine dell’importazione."; return }
-        busy = true
-        selection = .library
-        search = ""
-        Task { @MainActor in
-            defer { busy = false }
-            do { try await Self.store.add(url); await load() }
-            catch { failure = error.localizedDescription }
+    private func verify() {
+        guard !busy else { return }
+        stage = "Verifica locale delle IPA…"
+        percent = nil
+        job = Task { @MainActor in
+            defer { job = nil }
+            await load(verify: true)
         }
     }
+
+    private func receive(_ urls: [URL]) {
+        guard !urls.isEmpty else { return }
+        guard !busy else { failure = "Attendi la fine del controllo e riprova."; return }
+        selection = .library
+        search = ""
+        job = Task { @MainActor in
+            defer { job = nil }
+            var added = 0, duplicates = 0
+            var errors = [String]()
+            for (index, url) in urls.enumerated() {
+                if Task.isCancelled { break }
+                let current = UUID()
+                token = current
+                percent = nil
+                stage = "\(index + 1) di \(urls.count) · " + url.lastPathComponent
+                do {
+                    try await Self.store.add(url) { bytes, size in
+                        guard let size, size > 0 else { return }
+                        let value = min(100, bytes * 100 / size)
+                        Task { @MainActor in
+                            if token == current, value > (percent ?? -1) {
+                                percent = value
+                                if value == 100 { stage = "Analisi · " + url.lastPathComponent }
+                            }
+                        }
+                    }
+                    added += 1
+                } catch is CancellationError { break }
+                catch InspectionError.duplicate { duplicates += 1 }
+                catch { errors.append(url.lastPathComponent + " · " + error.localizedDescription) }
+            }
+            token = UUID()
+            let stopped = Task.isCancelled
+            // A cancelled import must still display the files already committed.
+            await Task { @MainActor in await load() }.value
+            if stopped || duplicates > 0 || !errors.isEmpty || urls.count > 1 {
+                let summary = (stopped ? "Interrotto. " : "") +
+                    "Importate: \(added) · Già presenti: \(duplicates) · Errori: \(errors.count)"
+                failure = ([summary] + Array(errors.prefix(5))).joined(separator: "\n")
+            }
+        }
+    }
+
 }
 
 private struct PackageRow: View {
@@ -206,6 +283,10 @@ private struct PackageDetails: View {
             Section("Dettagli") {
                 LabeledContent("ID", value: record.info.bundle).textSelection(.enabled)
                 LabeledContent("iOS minimo", value: record.info.minimum ?? "—")
+                if let minimum = record.info.minimum, !minimum.isEmpty,
+                   minimum.compare(UIDevice.current.systemVersion, options: .numeric) == .orderedDescending {
+                    Label("Richiede una versione più recente di iOS", systemImage: "exclamationmark.triangle")
+                }
                 LabeledContent("Importazione", value: record.date.formatted())
                 LabeledContent("File", value: record.file.lastPathComponent)
             }
@@ -214,6 +295,9 @@ private struct PackageDetails: View {
                 else { Text("Scadenza non disponibile") }
                 Text("La data proviene dal profilo incorporato. Non conferma che la firma sia valida o che l’app sia installata.")
                     .font(.footnote).foregroundStyle(.secondary)
+            }
+            Section("Impronta SHA-256 all’importazione") {
+                Text(record.id).font(.caption.monospaced()).textSelection(.enabled)
             }
             ShareLink(item: record.file) { Label("Condividi IPA", systemImage: "square.and.arrow.up") }
         }.navigationTitle("Dettagli").navigationBarTitleDisplayMode(.inline)
