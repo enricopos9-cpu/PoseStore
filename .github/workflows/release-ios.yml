@@ -1,0 +1,42 @@
+name: Publish PoseStore 0.8.2
+on:
+  workflow_run:
+    workflows: ["PoseStore · iOS"]
+    types: [completed]
+    branches: [main]
+permissions:
+  contents: write
+  actions: read
+concurrency: release-posestore-082
+jobs:
+  publish:
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'workflow_dispatch' && github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN_ID: ${{ github.event.workflow_run.id }}
+      REV: ${{ github.event.workflow_run.head_sha }}
+    steps:
+      - name: Verify and publish the unsigned release once
+        shell: bash
+        run: |
+          set -euo pipefail
+          if gh release view v0.8.2 >/dev/null 2>&1; then exit 0; fi
+          gh run download "$RUN_ID" -n PoseStore-unsigned
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib, plistlib, zipfile
+          path = Path('PoseStore.ipa')
+          digest = hashlib.sha256(path.read_bytes()).hexdigest()
+          if Path('PoseStore.ipa.sha256').read_text().split() != [digest, path.name]:
+              raise SystemExit('Checksum mismatch')
+          with zipfile.ZipFile(path) as ipa:
+              info = plistlib.loads(ipa.read('Payload/PoseStore.app/Info.plist'))
+              if info['CFBundleIdentifier'] != 'io.github.enricopos9.posestore' or info['CFBundleShortVersionString'] != '0.8.2':
+                  raise SystemExit('Unexpected bundle or version')
+              if ipa.testzip() is not None or not ipa.read('Payload/PoseStore.app/PoseStore') or not ipa.read('Payload/PoseStore.app/PoseIntro.mp4'):
+                  raise SystemExit('Invalid application')
+          PY
+          gh release create v0.8.2 PoseStore.ipa PoseStore.ipa.sha256 --target "$REV" --title 'PoseStore 0.8.2 · iPhone e iPad' --notes 'Versione sperimentale per iOS 17 o successivo. IPA non firmata. Usa Installa PoseStore in [Pose’s Ipa Loader per Windows](https://github.com/enricopos9-cpu/PoseIpaLoader/releases/latest) oppure scarica il pacchetto e selezionalo manualmente. Richiede firma Apple. Non collaudata su un iPhone fisico.'
