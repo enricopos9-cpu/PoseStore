@@ -65,18 +65,16 @@ struct Profiles: View {
     @State private var requests = [RenewalRequest]()
     @State private var queueError: String?
     private let queue = URL.documentsDirectory.appendingPathComponent("Pose-Renewals.json")
-    private let storeID = "io.github.enricopos9.posestore"
+    private let storeID = RenewalRequest.storeID
 
     private func readQueue() {
-        guard FileManager.default.fileExists(atPath: queue.path) else { requests = []; return }
         do {
-            let size = try queue.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
-            guard size <= 65536 else { throw InspectionError.tooLarge }
-            let rows = try JSONDecoder().decode([RenewalRequest].self, from: Data(contentsOf: queue))
-            guard rows.count <= 100, Set(rows.map(\.id)).count == rows.count else { throw InspectionError.invalid }
-            requests = rows
+            requests = try RenewalRequest.read(from: queue)
             queueError = nil
-        } catch { queueError = "Elenco illeggibile. Sposta Pose-Renewals.json fuori dalla cartella PoseStore in File e riapri Scadenze." }
+        } catch {
+            requests = []
+            queueError = "Elenco illeggibile. Sposta Pose-Renewals.json fuori dalla cartella PoseStore in File e riapri Scadenze."
+        }
     }
 
     private func change(_ rows: [RenewalRequest]) {
@@ -102,6 +100,7 @@ struct Profiles: View {
 
     var body: some View {
         List {
+            PhoneRenewal()
             Section("PoseStore su questo dispositivo") {
                 if let date = reminder.expiry {
                     LabeledContent("Scadenza", value: date.formatted(date: .abbreviated, time: .shortened))
@@ -127,13 +126,17 @@ struct Profiles: View {
                 }
             }
             Section {
-                if let queueError { Text(queueError) }
+                if let queueError {
+                    Text(queueError)
+                    Button("Rileggi richieste", systemImage: "arrow.clockwise") { readQueue() }
+                }
                 Menu("Richiedi rinnovo sul PC", systemImage: "arrow.triangle.2.circlepath") {
                     Button("PoseStore") { request(storeID) }
                     ForEach(Set(records.map(\.info.bundle)).subtracting([storeID]).sorted(), id: \.self) { id in
                         Button(id) { request(id) }
                     }
                 }
+                .disabled(queueError != nil && requests.isEmpty)
                 ForEach(requests) { row in
                     VStack(alignment: .leading) {
                         Text(row.id == storeID ? "PoseStore" : row.id)

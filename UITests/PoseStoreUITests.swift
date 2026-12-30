@@ -11,6 +11,8 @@ final class PoseStoreUITests: XCTestCase {
         XCTAssertTrue(app.buttons["importCatalog"].waitForExistence(timeout: 4))
         app.tabBars.buttons["Scadenze"].tap()
         XCTAssertTrue(app.navigationBars["Scadenze"].waitForExistence(timeout: 4))
+        app.buttons["Configura azioni su iPhone"].tap()
+        XCTAssertTrue(app.navigationBars["Azioni su iPhone"].waitForExistence(timeout: 4))
         app.tabBars.buttons["Impostazioni"].tap()
         XCTAssertTrue(app.staticTexts["EnricoPos"].waitForExistence(timeout: 4))
         app.buttons["Scuro"].tap()

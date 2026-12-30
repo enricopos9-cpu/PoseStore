@@ -51,6 +51,27 @@ struct RenewalRequest: Codable, Identifiable, Hashable {
     let id: String
     let created: Int
 
+    static let storeID = "io.github.enricopos9.posestore"
+
+    static func read(from file: URL) throws -> [Self] {
+        guard FileManager.default.fileExists(atPath: file.path) else { return [] }
+        let size = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+        guard size <= 65536 else { throw InspectionError.tooLarge }
+        let rows = try JSONDecoder().decode([Self].self, from: Data(contentsOf: file))
+        guard rows.count <= 100, Set(rows.map(\.id)).count == rows.count,
+              rows.allSatisfy({ !$0.id.isEmpty && $0.id.utf8.count <= 255 &&
+                  $0.id.range(of: "[^a-zA-Z0-9.-]", options: .regularExpression) == nil })
+        else { throw InspectionError.invalid }
+        return rows
+    }
+
+    static func queueStore(at file: URL, now: Date) throws {
+        var rows = try read(from: file).filter { $0.id != storeID }
+        guard rows.count < 100 else { throw InspectionError.tooLarge }
+        rows.append(Self(id: storeID, created: Int(now.timeIntervalSince1970)))
+        try write(rows, to: file)
+    }
+
     static func write(_ requests: [Self], to file: URL) throws {
         let data = try JSONEncoder().encode(requests)
         try data.write(to: file, options: .atomic)

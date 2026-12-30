@@ -11,6 +11,7 @@ struct Explore: View {
     @State private var adding = false
     @State private var filter = 0
     @State private var message: String?
+    @AppStorage("sideStoreEnabled") private var sideStoreEnabled = false
     @AppStorage("automaticFeeds") private var automaticFeeds = false
     @State private var failedFeeds = [URL]()
     @State private var retryDownload: (Release, Listing)?
@@ -159,6 +160,11 @@ struct Explore: View {
                 Text(app.name).font(.title2.bold())
                 Text(app.id).textSelection(.enabled)
                 Text(feed.url.host ?? "")
+                if sideStoreEnabled {
+                    ExternalAction(title: "Aggiungi sorgente a SideStore", icon: "plus.circle",
+                                   destination: PhoneActions.sideStore(.source, url: feed.url),
+                                   explanation: "Condividi con SideStore l’indirizzo completo della sorgente su " + (feed.url.host ?? "") + ", inclusi eventuali parametri privati.")
+                }
                 if let description = app.localizedDescription { Text(description) }
                 Button(favorites.contains(app.id) ? "Rimuovi dalle preferite" : "Aggiungi alle preferite",
                        systemImage: favorites.contains(app.id) ? "star.fill" : "star") {
@@ -176,6 +182,11 @@ struct Explore: View {
                     if let hash = release.sha256 {
                         Text(hash).font(.caption.monospaced()).textSelection(.enabled)
                     } else { Text("Impronta non pubblicata").font(.caption) }
+                    if sideStoreEnabled && release.supports(os) {
+                        ExternalAction(title: "Installa con SideStore", icon: "arrow.up.forward.app",
+                                       destination: PhoneActions.sideStore(.install, url: release.downloadURL),
+                                       explanation: app.name + " · " + release.version + " · " + (release.downloadURL.host ?? "") + "\nSideStore riceverà il link completo e scaricherà una nuova copia. PoseStore non può verificare questo download. Controlla l’esito in SideStore.")
+                    }
                     if !release.supports(os) {
                         Text("Fuori dai requisiti iOS dichiarati").foregroundStyle(.secondary)
                     } else if records.contains(where: { $0.info.bundle == app.id && $0.info.version == release.version }) {

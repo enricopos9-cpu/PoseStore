@@ -2,7 +2,15 @@
 
 Prototipo SwiftUI per iPhone e iPad, da iOS 17. Progetto separato da [Pose's Ipa Loader per Windows](https://github.com/enricopos9-cpu/PoseIpaLoader).
 
-## Versione 0.7.0 in sviluppo
+## Versione 0.8.0 in sviluppo
+
+In **Impostazioni → Azioni su iPhone** puoi abilitare l’integrazione facoltativa con SideStore. Per una versione online compatibile, **Esplora → Installa con SideStore** propone di inoltrare l’indirizzo HTTPS completo dopo conferma. Puoi anche inoltrare la sorgente. Controlla il dominio prima di proseguire. SideStore gestisce il proprio account, riscarica l’IPA e gestisce firma e installazione. Il controllo della copia locale di PoseStore non si applica al nuovo download. Per un file locale usa la condivisione iOS o il Loader. [Schemi URL di SideStore](https://docs.sidestore.io/docs/advanced/url-schema).
+
+Per un comando di rinnovo già funzionante inserisci il suo nome in **Azioni su iPhone** e richiamalo da **Scadenze**. PoseStore passa a [Comandi Rapidi](https://support.apple.com/guide/shortcuts/apd624386f42/ios) solo il nome del comando. L’apertura non garantisce il completamento.
+
+L’azione nativa **Richiedi rinnovo di PoseStore sul PC** prepara la richiesta USB e può essere inserita in un’automazione personale. Sostituisce la precedente richiesta di PoseStore mantenendo quelle delle altre app. Richiede conferma nel Loader. PoseStore non integra un motore indipendente di firma o JIT.
+
+## Versione 0.7.0
 
 In Scadenze scegli **Richiedi rinnovo sul PC** per PoseStore o una delle app presenti in libreria. La richiesta contiene solo l’identificativo dell’app e la data, salvati nel file condiviso Pose-Renewals.json. Sul PC seleziona il dispositivo collegato via USB, apri **Rinnovi → Richieste PoseStore** e conferma l’app. Il Loader usa la copia che ha già gestito per quel dispositivo. Rimuovi la richiesta dall’iPhone dopo l’operazione. Le richieste non effettuano firme sul telefono.
 
