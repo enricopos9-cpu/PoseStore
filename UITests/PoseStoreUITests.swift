@@ -1,0 +1,16 @@
+import XCTest
+
+final class PoseStoreUITests: XCTestCase {
+    func testNavigation() {
+        let app = XCUIApplication()
+        app.launch()
+        XCTAssertTrue(app.buttons["chooseIPA"].waitForExistence(timeout: 10))
+        app.tabBars.buttons["Scadenze"].tap()
+        XCTAssertTrue(app.navigationBars["Scadenze"].waitForExistence(timeout: 4))
+        app.tabBars.buttons["Impostazioni"].tap()
+        XCTAssertTrue(app.staticTexts["EnricoPos"].waitForExistence(timeout: 4))
+        app.buttons["Scuro"].tap()
+        app.tabBars.buttons["Libreria"].tap()
+        XCTAssertTrue(app.buttons["chooseIPA"].waitForExistence(timeout: 4))
+    }
+}

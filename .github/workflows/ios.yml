@@ -1,0 +1,44 @@
+name: PoseStore · iOS
+on:
+  workflow_dispatch:
+    inputs:
+      simulator:
+        type: boolean
+        description: Run UI tests on an iPhone simulator
+        default: true
+      package:
+        type: boolean
+        description: Export an unsigned IPA
+        default: true
+permissions:
+  contents: read
+jobs:
+  ios:
+    runs-on: macos-26
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Test archive handling and local library
+        run: swift test
+      - name: Generate project
+        if: inputs.package || inputs.simulator
+        run: |
+          command -v xcodegen || brew install xcodegen
+          xcodegen generate
+          xcodebuild -version
+      - name: Build unsigned application
+        if: inputs.package
+        run: bash Scripts/package.sh
+      - name: Save IPA for one day
+        if: inputs.package
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: PoseStore-unsigned
+          path: output/PoseStore.ipa
+          retention-days: 1
+          if-no-files-found: error
+      - name: Test iPhone navigation
+        if: inputs.simulator
+        run: bash Scripts/simulator.sh

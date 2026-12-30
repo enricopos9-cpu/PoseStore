@@ -1,0 +1,221 @@
+import SwiftUI
+import UniformTypeIdentifiers
+import UserNotifications
+
+@main
+struct PoseStoreApp: App {
+    var body: some Scene {
+        WindowGroup { Home() }
+    }
+}
+
+private enum SectionTab: Hashable { case library, profiles, settings }
+
+struct Home: View {
+    private static let store = Library(root: URL.applicationSupportDirectory.appendingPathComponent("Packages"))
+    @State private var records: [Record] = []
+    @State private var search = ""
+    @State private var importing = false
+    @State private var busy = false
+    @State private var failure: String?
+    @State private var selection = SectionTab.library
+    @State private var removing: Record?
+    @AppStorage("appearance") private var theme = 0
+
+    private var filtered: [Record] {
+        records.filter { search.isEmpty || $0.info.name.localizedCaseInsensitiveContains(search)
+            || $0.info.bundle.localizedCaseInsensitiveContains(search) }
+    }
+
+    var body: some View {
+        TabView(selection: $selection) {
+            NavigationStack {
+                library
+                    .navigationTitle("PoseStore")
+                    .searchable(text: $search, prompt: "Nome o identificativo")
+                    .toolbar {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            Button("Importa IPA", systemImage: "plus") { importing = true }
+                                .accessibilityIdentifier("importIPA")
+                                .disabled(busy)
+                        }
+                    }
+                    .navigationDestination(for: Record.self) { record in
+                        PackageDetails(record: record)
+                    }
+            }
+            .tabItem { Label("Libreria", systemImage: "square.grid.2x2") }
+            .tag(SectionTab.library)
+
+            NavigationStack {
+                Profiles(records: records)
+                    .navigationDestination(for: Record.self) { PackageDetails(record: $0) }
+            }
+            .tabItem { Label("Scadenze", systemImage: "calendar.badge.clock") }
+            .tag(SectionTab.profiles)
+
+            NavigationStack {
+                Form {
+                    Section("Aspetto") {
+                        Picker("Tema", selection: $theme) {
+                            Text("Sistema").tag(0)
+                            Text("Chiaro").tag(1)
+                            Text("Scuro").tag(2)
+                        }.pickerStyle(.segmented)
+                    }
+                    Section("Spazio locale") {
+                        LabeledContent("Pacchetti", value: "\(records.count)")
+                        LabeledContent("Dimensione", value: ByteCountFormatter.string(
+                            fromByteCount: records.reduce(Int64(0)) { $0 + $1.info.bytes }, countStyle: .file))
+                        Text("Le copie restano su questo dispositivo e non vengono incluse nel backup. Conserva gli originali in File.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
+                    Section("PoseStore") {
+                        LabeledContent("Versione", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "—")
+                        LabeledContent("Autore", value: "EnricoPos")
+                        Text("Questa versione legge e conserva le IPA. Per firmare, installare e rinnovare usa Pose’s Ipa Loader su Windows.")
+                            .font(.footnote)
+                    }
+                }.navigationTitle("Impostazioni")
+            }
+            .tabItem { Label("Impostazioni", systemImage: "gearshape") }
+            .tag(SectionTab.settings)
+        }
+        .preferredColorScheme(theme == 0 ? nil : (theme == 1 ? .light : .dark))
+        .task { await load() }
+        .overlay {
+            if busy {
+                ProgressView("Analisi del pacchetto…")
+                    .padding(24).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 22))
+            }
+        }
+        .fileImporter(isPresented: $importing, allowedContentTypes: [.data]) { result in
+            do { receive(try result.get()) }
+            catch { failure = error.localizedDescription }
+        }
+        .onOpenURL { receive($0) }
+        .alert("PoseStore", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
+            Button("Chiudi", role: .cancel) {}
+        } message: { Text(failure ?? "") }
+        .confirmationDialog("Rimuovere la copia da PoseStore?", isPresented: Binding(
+            get: { removing != nil }, set: { if !$0 { removing = nil } }
+        ), titleVisibility: .visible, presenting: removing) { record in
+            Button("Rimuovi", role: .destructive) {
+                Task {
+                    do { try await Self.store.remove(record); await load() }
+                    catch { failure = error.localizedDescription }
+                }
+            }
+            Button("Annulla", role: .cancel) {}
+        } message: { record in Text(record.info.name + " · Il file originale resterà in File.") }
+    }
+
+    private var library: some View {
+        List {
+            if search.isEmpty {
+                Section {
+                    VStack(alignment: .leading, spacing: 14) {
+                        Image(systemName: "square.and.arrow.down.on.square.fill")
+                            .font(.system(size: 34, weight: .medium))
+                        Text("Importa da File").font(.title2.bold())
+                        Text("Leggi versione, requisiti e profilo di firma di un pacchetto IPA.")
+                            .font(.subheadline)
+                        Button { importing = true } label: {
+                            Label("Scegli IPA", systemImage: "plus").font(.headline)
+                                .foregroundStyle(Color.indigo).padding(.horizontal, 18).padding(.vertical, 11)
+                                .background(.white, in: Capsule())
+                        }.buttonStyle(.plain).disabled(busy).accessibilityIdentifier("chooseIPA")
+                    }
+                    .foregroundStyle(.white).padding(22).frame(maxWidth: .infinity, alignment: .leading)
+                    .background {
+                        ZStack {
+                            LinearGradient(colors: [Color(red: 0.06, green: 0.18, blue: 0.51), .indigo],
+                                           startPoint: .topLeading, endPoint: .bottomTrailing)
+                            RadialGradient(colors: [.cyan.opacity(0.65), .clear], center: .topTrailing,
+                                           startRadius: 0, endRadius: 190)
+                            Circle().stroke(.white.opacity(0.13), lineWidth: 32).offset(x: 150, y: 80)
+                        }.clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+                    }
+                    .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
+                }
+            }
+            Section("Pacchetti") {
+                if filtered.isEmpty {
+                    Text(search.isEmpty ? "Nessuna IPA importata" : "Nessun risultato").foregroundStyle(.secondary)
+                }
+                ForEach(filtered) { record in
+                    NavigationLink(value: record) { PackageRow(record: record) }
+                        .swipeActions {
+                            Button("Rimuovi", role: .destructive) { removing = record }
+                        }
+                }
+            }
+        }
+    }
+
+    @MainActor private func load() async {
+        do { records = try await Self.store.items() }
+        catch { failure = error.localizedDescription }
+    }
+
+    private func receive(_ url: URL) {
+        guard !busy else { failure = "Attendi la fine dell’importazione."; return }
+        busy = true
+        selection = .library
+        search = ""
+        Task { @MainActor in
+            defer { busy = false }
+            do { try await Self.store.add(url); await load() }
+            catch { failure = error.localizedDescription }
+        }
+    }
+}
+
+private struct PackageRow: View {
+    let record: Record
+    var body: some View {
+        HStack(spacing: 14) {
+            Image(systemName: "shippingbox.fill").font(.title3).foregroundStyle(.white)
+                .frame(width: 46, height: 46).background(.indigo.gradient, in: RoundedRectangle(cornerRadius: 13))
+            VStack(alignment: .leading, spacing: 4) {
+                Text(record.info.name).font(.headline).lineLimit(2)
+                Text("v\(record.info.version) · \(record.info.bytes.formatted(.byteCount(style: .file)))")
+                    .font(.caption).foregroundStyle(.secondary)
+                if let date = record.info.expires {
+                    Expiry(date: date)
+                }
+            }
+        }
+    }
+}
+
+private struct Expiry: View {
+    let date: Date
+    var body: some View {
+        Label(date.formatted(date: .abbreviated, time: .shortened), systemImage: date <= .now ? "exclamationmark.triangle" : "clock")
+            .font(.caption.weight(.medium))
+            .foregroundStyle(date <= .now ? Color.red : Color.secondary)
+    }
+}
+
+private struct PackageDetails: View {
+    let record: Record
+    var body: some View {
+        List {
+            Section { PackageRow(record: record) }
+            Section("Dettagli") {
+                LabeledContent("ID", value: record.info.bundle).textSelection(.enabled)
+                LabeledContent("iOS minimo", value: record.info.minimum ?? "—")
+                LabeledContent("Importazione", value: record.date.formatted())
+                LabeledContent("File", value: record.file.lastPathComponent)
+            }
+            Section("Profilo nell’archivio") {
+                if let expiry = record.info.expires { Expiry(date: expiry) }
+                else { Text("Scadenza non disponibile") }
+                Text("La data proviene dal profilo incorporato. Non conferma che la firma sia valida o che l’app sia installata.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+            ShareLink(item: record.file) { Label("Condividi IPA", systemImage: "square.and.arrow.up") }
+        }.navigationTitle("Dettagli").navigationBarTitleDisplayMode(.inline)
+    }
+}
