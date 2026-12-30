@@ -2,7 +2,13 @@
 
 Prototipo SwiftUI per iPhone e iPad, da iOS 17. Progetto separato da [Pose's Ipa Loader per Windows](https://github.com/enricopos9-cpu/PoseIpaLoader).
 
-## Versione 0.4.0 in sviluppo
+## Versione 0.5.0 in sviluppo
+
+Con Xcode 26, navigazione nativa e controlli flottanti Liquid Glass su iOS 26. Materiali standard sui sistemi precedenti. In Impostazioni puoi provare e disattivare separatamente i suoni e il feedback tattile. I tre effetti sono generati da Scripts/sounds.py e inclusi nell’app.
+
+Il workflow manuale include PoseStore.ipa e PoseStore.ipa.sha256 nello stesso artefatto per il Loader Windows. La compilazione non viene avviata dal Loader.
+
+## Versione 0.4.0
 
 In **Catalogo** scegli un indice [Packages](https://wiki.debian.org/DebianRepository/Format) locale in UTF-8 non compresso, fino a 16 MiB e 20.000 voci. È supportato un indice alla volta. Ogni voce richiede Package, Version e Architecture. Le combinazioni duplicate vengono respinte. Il nuovo indice sostituisce quello precedente solo dopo la lettura completa.
 

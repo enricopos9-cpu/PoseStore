@@ -27,6 +27,8 @@ struct Home: View {
     @State private var failure: String?
     @State private var selection = SectionTab.library
     @State private var removing: Record?
+    @AppStorage("poseAudio") private var audio = true
+    @AppStorage("poseHaptics") private var haptics = true
     @AppStorage("appearance") private var theme = 0
 
     private var filtered: [Record] {
@@ -74,6 +76,12 @@ struct Home: View {
                             Text("Scuro").tag(2)
                         }.pickerStyle(.segmented)
                     }
+                    Section("Suoni e feedback") {
+                        Toggle("Feedback tattile", isOn: $haptics)
+                        Toggle("Suoni dell’app", isOn: $audio)
+                        Button("Prova feedback", systemImage: "waveform") { Feedback.success.play() }
+                            .disabled(!audio && !haptics)
+                    }
                     Section("Controlli offline") {
                         Button("Verifica libreria", systemImage: "checkmark.shield") { verify() }
                             .disabled(busy)
@@ -99,6 +107,7 @@ struct Home: View {
             .tabItem { Label("Impostazioni", systemImage: "gearshape") }
             .tag(SectionTab.settings)
         }
+        .onChange(of: selection) { _, _ in Feedback.tap.play() }
         .preferredColorScheme(theme == 0 ? nil : (theme == 1 ? .light : .dark))
         .task { await load() }
         .task(id: phase) {
@@ -116,7 +125,7 @@ struct Home: View {
                     Button("Annulla", role: .cancel) { job?.cancel() }
                 }
                 .padding(24).frame(maxWidth: 320)
-                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 22))
+                .floatingSurface(RoundedRectangle(cornerRadius: 22))
             }
         }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.data], allowsMultipleSelection: true) { result in
@@ -151,9 +160,10 @@ struct Home: View {
                 defer { job = nil }
                 do {
                     let file = try await Self.store.export(record, to: URL.documentsDirectory)
+                    Feedback.success.play()
                     failure = "Copia pronta · " + file.lastPathComponent +
                         "\n\nCollega il cavo. Sul PC apri Dispositivi Apple → File → PoseStore, seleziona la copia e scegli Salva. Aprila con Pose’s Ipa Loader. Dopo il trasferimento puoi eliminare la copia da File."
-                } catch is CancellationError {} catch { failure = error.localizedDescription }
+                } catch is CancellationError {} catch { Feedback.warning.play(); failure = error.localizedDescription }
             }
         }
     }
@@ -168,10 +178,11 @@ struct Home: View {
                         Text("Importa da File").font(.title2.bold())
                         Text("Leggi versione, requisiti e profilo di firma di un pacchetto IPA.")
                             .font(.subheadline)
-                        Button { importing = true } label: {
+                        Button { Feedback.tap.play(); importing = true } label: {
                             Label("Scegli IPA", systemImage: "plus").font(.headline)
-                                .foregroundStyle(Color.indigo).padding(.horizontal, 18).padding(.vertical, 11)
-                                .background(.white, in: Capsule())
+                                .padding(.horizontal, 18).padding(.vertical, 11)
+                                .floatingSurface(Capsule(), interactive: true)
+                                .foregroundStyle(Color(uiColor: .label))
                         }.buttonStyle(.plain).disabled(busy).accessibilityIdentifier("chooseIPA")
                     }
                     .foregroundStyle(.white).padding(22).frame(maxWidth: .infinity, alignment: .leading)
@@ -209,10 +220,11 @@ struct Home: View {
             let scan = try await Self.store.scan(verify: verify)
             records = scan.records
             problems = scan.problems
+            if verify { (scan.problems.isEmpty ? Feedback.success : .warning).play() }
             if verify || scan.repaired > 0 {
                 failure = "IPA leggibili: \(records.count) · Indici riparati: \(scan.repaired) · Problemi: \(problems.count)"
             }
-        } catch is CancellationError {} catch { failure = error.localizedDescription }
+        } catch is CancellationError {} catch { Feedback.warning.play(); failure = error.localizedDescription }
     }
 
     private func verify() {
@@ -260,6 +272,7 @@ struct Home: View {
             let stopped = Task.isCancelled
             // A cancelled import must still display the files already committed.
             await Task { @MainActor in await load() }.value
+            if !stopped { (errors.isEmpty && added > 0 ? Feedback.success : .warning).play() }
             if stopped || duplicates > 0 || !errors.isEmpty || urls.count > 1 {
                 let summary = (stopped ? "Interrotto. " : "") +
                     "Importate: \(added) · Già presenti: \(duplicates) · Errori: \(errors.count)"

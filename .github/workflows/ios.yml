@@ -36,7 +36,9 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: PoseStore-unsigned
-          path: output/PoseStore.ipa
+          path: |
+            output/PoseStore.ipa
+            output/PoseStore.ipa.sha256
           retention-days: 1
           if-no-files-found: error
       - name: Test iPhone navigation

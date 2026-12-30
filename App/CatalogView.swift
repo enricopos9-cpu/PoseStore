@@ -75,9 +75,10 @@ struct CatalogView: View {
         defer { busy = false }
         do {
             items = try await store.read(source)
+            if source != nil { Feedback.success.play() }
             arch = ""
             query = ""
-        } catch is CancellationError {} catch { self.error = error.localizedDescription }
+        } catch is CancellationError {} catch { Feedback.warning.play(); self.error = error.localizedDescription }
     }
 }
 
@@ -132,8 +133,9 @@ private struct CatalogDetails: View {
                     let url = try result.get()
                     try await store.verify(url, item: item)
                     try Task.checkCancellation()
+                    Feedback.success.play()
                     message = url.lastPathComponent + " · Impronta corrispondente."
-                } catch is CancellationError {} catch { message = error.localizedDescription }
+                } catch is CancellationError {} catch { Feedback.warning.play(); message = error.localizedDescription }
             }
         }
     }

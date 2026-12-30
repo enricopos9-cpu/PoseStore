@@ -7,6 +7,7 @@ xcodebuild -project PoseStore.xcodeproj -scheme PoseStore -configuration Release
 
 app="DerivedData/Build/Products/Release-iphoneos/PoseStore.app"
 test -x "$app/PoseStore"
+for cue in tap success warning; do test -s "$app/pose-$cue.wav"; done
 plutil -lint "$app/Info.plist"
 mkdir -p output
 stage="$(mktemp -d)"
@@ -15,4 +16,4 @@ ditto "$app" "$stage/Payload/PoseStore.app"
 ditto -c -k --norsrc --keepParent "$stage/Payload" output/PoseStore.ipa
 unzip -tq output/PoseStore.ipa
 unzip -Z1 output/PoseStore.ipa | grep -Fx 'Payload/PoseStore.app/Info.plist'
-shasum -a 256 output/PoseStore.ipa
+(cd output && shasum -a 256 PoseStore.ipa > PoseStore.ipa.sha256 && cat PoseStore.ipa.sha256)
