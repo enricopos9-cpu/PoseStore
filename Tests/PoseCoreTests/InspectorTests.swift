@@ -122,4 +122,44 @@ final class InspectorTests: XCTestCase {
         XCTAssertEqual(restored.records.count, 2)
         XCTAssertTrue(restored.problems.isEmpty)
     }
+
+    func testExportIsRepeatableAndNeverOverwritesDifferentData() async throws {
+        let documents = dir.appendingPathComponent("Documents")
+        let library = Library(root: dir.appendingPathComponent("local"))
+        let source = try archive()
+        try await library.add(source)
+        let records = try await library.items()
+        let record = try XCTUnwrap(records.first)
+        let file = try await library.export(record, to: documents)
+        let again = try await library.export(record, to: documents)
+        XCTAssertEqual(file, again)
+        XCTAssertEqual(try Data(contentsOf: file), try Data(contentsOf: source))
+        let other = Data([1, 2, 3])
+        try other.write(to: file)
+        do {
+            _ = try await library.export(record, to: documents)
+            XCTFail("Conflicting export accepted")
+        } catch TransferError.conflict {}
+        XCTAssertEqual(try Data(contentsOf: file), other)
+        try FileManager.default.removeItem(at: file)
+        try other.write(to: record.file)
+        do {
+            _ = try await library.export(record, to: documents)
+            XCTFail("Changed source accepted")
+        } catch InspectionError.changed {}
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+    }
+
+    func testPrivacyComparisonRequiresSameBundleAndKnownBaseline() {
+        func info(_ bundle: String, _ access: [String]?) -> PackageInfo {
+            PackageInfo(name: "App", bundle: bundle, version: "1", minimum: nil,
+                        expires: nil, bytes: 42, access: access)
+        }
+        let fields = ["NSCameraUsageDescription": "Scan", "NSMicrophoneUsageDescription": "Voice",
+                      "CFBundleName": "App"]
+        let current = info("a", PackageInfo.declarations(fields))
+        XCTAssertEqual(current.additions(since: info("a", ["Fotocamera"])), Set(["Microfono"]))
+        XCTAssertNil(current.additions(since: info("b", [])))
+        XCTAssertNil(current.additions(since: info("a", nil)))
+    }
 }

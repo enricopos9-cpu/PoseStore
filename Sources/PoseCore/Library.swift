@@ -141,8 +141,50 @@ actor Library {
         try fm.moveItem(at: stage, to: destination)
     }
 
+    // Stage outside Documents so only a complete, verified copy becomes visible.
+    func export(_ record: Record, to documents: URL) throws -> URL {
+        try prepare()
+        try Task.checkCancellation()
+        let temporary = root.appendingPathComponent(".incoming-" + UUID().uuidString)
+        defer { try? fm.removeItem(at: temporary) }
+        guard fm.createFile(atPath: temporary.path, contents: nil) else { throw InspectionError.write }
+        let output = try FileHandle(forWritingTo: temporary)
+        do {
+            let hash = try digest(record.file, copyingTo: output)
+            try output.close()
+            guard hash == record.id else { throw InspectionError.changed }
+        } catch {
+            try? output.close()
+            throw error
+        }
+        try Task.checkCancellation()
+        try fm.createDirectory(at: documents, withIntermediateDirectories: true)
+        let name = "Pose-" + String(record.info.bundle.prefix(70)) + "-" + String(record.id.prefix(12))
+        let target = documents.appendingPathComponent(name + ".ipa")
+        if fm.fileExists(atPath: target.path) {
+            let attributes = try target.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+            if attributes.isRegularFile == true, attributes.isSymbolicLink != true,
+               try digest(target) == record.id { return target }
+            throw TransferError.conflict
+        }
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        var staged = temporary
+        try staged.setResourceValues(values)
+        try Task.checkCancellation()
+        try fm.moveItem(at: temporary, to: target)
+        return target
+    }
+
     func remove(_ record: Record) throws {
         guard record.id.count == 64, record.id.allSatisfy(\.isHexDigit) else { throw InspectionError.invalid }
         try fm.removeItem(at: root.appendingPathComponent(record.id))
+    }
+}
+
+enum TransferError: LocalizedError {
+    case conflict
+    var errorDescription: String? {
+        "Un altro file ha lo stesso nome. Rinominalo in File → Sul mio iPhone o iPad → PoseStore e riprova."
     }
 }

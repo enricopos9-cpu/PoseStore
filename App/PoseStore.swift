@@ -48,7 +48,7 @@ struct Home: View {
                         }
                     }
                     .navigationDestination(for: Record.self) { record in
-                        PackageDetails(record: record)
+                        details(record)
                     }
             }
             .tabItem { Label("Libreria", systemImage: "square.grid.2x2") }
@@ -56,7 +56,7 @@ struct Home: View {
 
             NavigationStack {
                 Profiles(records: records, reminder: reminder)
-                    .navigationDestination(for: Record.self) { PackageDetails(record: $0) }
+                    .navigationDestination(for: Record.self) { details($0) }
             }
             .tabItem { Label("Scadenze", systemImage: "calendar.badge.clock") }
             .tag(SectionTab.profiles)
@@ -134,6 +134,24 @@ struct Home: View {
             }
             Button("Annulla", role: .cancel) {}
         } message: { record in Text(record.info.name + " · Il file originale resterà in File.") }
+    }
+
+    private func details(_ record: Record) -> some View {
+        let previous = records.first {
+            $0.info.bundle == record.info.bundle && $0.date < record.date
+        }
+        return PackageDetails(record: record, previous: previous) {
+            stage = "Verifica e preparazione USB…"
+            percent = nil
+            job = Task { @MainActor in
+                defer { job = nil }
+                do {
+                    let file = try await Self.store.export(record, to: URL.documentsDirectory)
+                    failure = "Copia pronta · " + file.lastPathComponent +
+                        "\n\nCollega il cavo. Sul PC apri Dispositivi Apple → File → PoseStore, seleziona la copia e scegli Salva. Aprila con Pose’s Ipa Loader. Dopo il trasferimento puoi eliminare la copia da File."
+                } catch is CancellationError {} catch { failure = error.localizedDescription }
+            }
+        }
     }
 
     private var library: some View {
@@ -277,9 +295,45 @@ private struct Expiry: View {
 
 private struct PackageDetails: View {
     let record: Record
+    let previous: Record?
+    let prepareUSB: () -> Void
     var body: some View {
         List {
             Section { PackageRow(record: record) }
+            Section {
+                Button("Prepara per Windows", systemImage: "cable.connector", action: prepareUSB)
+                ShareLink(item: record.file) { Label("Condividi IPA", systemImage: "square.and.arrow.up") }
+            } footer: {
+                Text("La copia USB resta visibile in File e in Dispositivi Apple finché non la elimini. Occupa spazio aggiuntivo.")
+            }
+            Section {
+                if let access = record.info.access {
+                    if let previous, let added = record.info.additions(since: previous.info) {
+                        Text("Rispetto alla precedente importazione (v\(previous.info.version))")
+                            .font(.subheadline).foregroundStyle(.secondary)
+                        if added.isEmpty { Text("Nessuna nuova categoria dichiarata") }
+                        ForEach(added.sorted(), id: \.self) { name in
+                            Label("Nuovo · " + name, systemImage: "plus.circle").foregroundStyle(.orange)
+                        }
+                        ForEach(access.filter { !added.contains($0) }, id: \.self) { Text($0) }
+                    } else if access.isEmpty {
+                        Text("Nessuna categoria riconosciuta")
+                    } else {
+                        ForEach(access, id: \.self) { Text($0) }
+                    }
+                    if let previous {
+                        LabeledContent("Versione precedente", value: previous.info.version)
+                        let delta = record.info.bytes - previous.info.bytes
+                        LabeledContent("Differenza dimensione", value: (delta > 0 ? "+" : "") + delta.formatted(.byteCount(style: .file)))
+                    }
+                } else {
+                    Text("Usa Verifica libreria in Impostazioni per aggiornare i dati.")
+                }
+            } header: {
+                Text("Accessi dichiarati")
+            } footer: {
+                Text("Categorie riconosciute nel file Info.plist dell’app principale. Non indicano autorizzazioni concesse o uso effettivo.")
+            }
             Section("Dettagli") {
                 LabeledContent("ID", value: record.info.bundle).textSelection(.enabled)
                 LabeledContent("iOS minimo", value: record.info.minimum ?? "—")
@@ -299,7 +353,6 @@ private struct PackageDetails: View {
             Section("Impronta SHA-256 all’importazione") {
                 Text(record.id).font(.caption.monospaced()).textSelection(.enabled)
             }
-            ShareLink(item: record.file) { Label("Condividi IPA", systemImage: "square.and.arrow.up") }
         }.navigationTitle("Dettagli").navigationBarTitleDisplayMode(.inline)
     }
 }

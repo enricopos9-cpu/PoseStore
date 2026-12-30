@@ -2,7 +2,20 @@
 
 Prototipo SwiftUI per iPhone e iPad, da iOS 17. Progetto separato da [Pose's Ipa Loader per Windows](https://github.com/enricopos9-cpu/PoseIpaLoader).
 
-## Versione 0.2.0 in sviluppo
+## Versione 0.3.0 in sviluppo
+
+### Passaggio a Windows via USB
+
+1. Apri un pacchetto in PoseStore e scegli **Prepara per Windows**. Serve spazio per una seconda copia. PoseStore confronta la copia con l’impronta salvata all’importazione e non sovrascrive file differenti.
+2. Collega l’iPhone al PC. In [Dispositivi Apple](https://support.apple.com/it-it/120402) seleziona il dispositivo, poi **File → PoseStore**. Seleziona il file indicato e scegli **Salva**.
+3. In Pose’s Ipa Loader scegli l’IPA salvata. Il trasferimento non avvia l’installazione.
+4. Puoi rimuovere la copia esportata dall’app File, nella cartella locale PoseStore. Rimuovere il pacchetto dalla libreria non cancella le copie esportate. La libreria privata rimane separata dai documenti condivisi.
+
+### Confronto tra importazioni
+
+I dettagli mostrano le categorie di accesso riconosciute nell’Info.plist principale e la variazione di dimensione rispetto all’importazione precedente con lo stesso bundle ID. L’ordine è cronologico. Il confronto non certifica l’identità dell’autore né i permessi effettivi. Per i pacchetti della versione 0.2 esegui **Impostazioni → Verifica libreria** una volta.
+
+### Libreria offline
 
 La libreria funziona senza un server PoseStore. Per lavorare offline scegli IPA già scaricate in File. Un provider cloud potrebbe richiedere Internet per scaricare gli originali.
 

@@ -8,6 +8,37 @@ struct PackageInfo: Codable, Equatable, Sendable {
     let minimum: String?
     let expires: Date?
     let bytes: Int64
+    let access: [String]?
+
+    static let categories = [
+        "NSCameraUsageDescription": "Fotocamera",
+        "NSMicrophoneUsageDescription": "Microfono",
+        "NSContactsUsageDescription": "Contatti",
+        "NSPhotoLibraryUsageDescription": "Libreria foto",
+        "NSPhotoLibraryAddUsageDescription": "Aggiunta foto",
+        "NSLocationWhenInUseUsageDescription": "Posizione durante l’uso",
+        "NSLocationAlwaysUsageDescription": "Posizione in background",
+        "NSLocationAlwaysAndWhenInUseUsageDescription": "Posizione in background",
+        "NSBluetoothAlwaysUsageDescription": "Bluetooth",
+        "NSLocalNetworkUsageDescription": "Rete locale",
+        "NSHealthShareUsageDescription": "Lettura dati Salute",
+        "NSHealthUpdateUsageDescription": "Scrittura dati Salute",
+        "NSMotionUsageDescription": "Movimento",
+        "NSFaceIDUsageDescription": "Face ID",
+        "NSCalendarsFullAccessUsageDescription": "Calendari",
+        "NSCalendarsUsageDescription": "Calendari",
+        "NSUserTrackingUsageDescription": "Tracciamento",
+        "NSSpeechRecognitionUsageDescription": "Riconoscimento vocale"
+    ]
+
+    static func declarations(_ fields: [String: Any]) -> [String] {
+        Set(fields.keys.compactMap { categories[$0] }).sorted()
+    }
+
+    func additions(since previous: PackageInfo) -> Set<String>? {
+        guard previous.bundle == bundle, let access, let old = previous.access else { return nil }
+        return Set(access).subtracting(old)
+    }
 }
 
 enum InspectionError: LocalizedError {
@@ -101,7 +132,8 @@ enum Inspector {
             name: fields["CFBundleDisplayName"] as? String ?? fields["CFBundleName"] as? String ?? bundle,
             bundle: bundle,
             version: fields["CFBundleShortVersionString"] as? String ?? fields["CFBundleVersion"] as? String ?? "—",
-            minimum: fields["MinimumOSVersion"] as? String, expires: expiry, bytes: Int64(bytes)
+            minimum: fields["MinimumOSVersion"] as? String, expires: expiry, bytes: Int64(bytes),
+            access: PackageInfo.declarations(fields)
         )
     }
 }
