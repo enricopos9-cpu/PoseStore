@@ -75,11 +75,6 @@ struct Home: View {
 
             NavigationStack {
                 Form {
-                    Section {
-                        NavigationLink { PhoneSettings() } label: {
-                            Label("Azioni su iPhone", systemImage: "iphone")
-                        }
-                    }
                     Section("Aspetto") {
                         Picker("Tema", selection: $theme) {
                             Text("Sistema").tag(0)
@@ -115,7 +110,7 @@ struct Home: View {
                     Section("PoseStore") {
                         LabeledContent("Versione", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "—")
                         LabeledContent("Autore", value: "EnricoPos")
-                        Text("Per firmare e installare usa il Loader su Windows o inoltra una versione online a SideStore da Esplora.")
+                        Text("Accesso Apple, firma, installazione e rinnovo sono gestiti da Pose’s Ipa Loader su Windows.")
                             .font(.footnote)
                     }
                 }.navigationTitle("Impostazioni")

@@ -100,7 +100,6 @@ struct Profiles: View {
 
     var body: some View {
         List {
-            PhoneRenewal()
             Section("PoseStore su questo dispositivo") {
                 if let date = reminder.expiry {
                     LabeledContent("Scadenza", value: date.formatted(date: .abbreviated, time: .shortened))
@@ -136,6 +135,7 @@ struct Profiles: View {
                         Button(id) { request(id) }
                     }
                 }
+                .accessibilityIdentifier("requestFromLoader")
                 .disabled(queueError != nil && requests.isEmpty)
                 ForEach(requests) { row in
                     VStack(alignment: .leading) {
@@ -153,7 +153,7 @@ struct Profiles: View {
             } header: {
                 Text("Rinnovi con Windows")
             } footer: {
-                Text("Le richieste restano nella cartella condivisa. Collega l’iPhone via USB e apri Rinnovi → Richieste PoseStore sul PC. Conferma ogni app già gestita dal Loader. Dopo il rinnovo puoi rimuovere la richiesta.")
+                Text("Per automatizzare la richiesta cerca Richiedi rinnovo di PoseStore sul PC in Comandi Rapidi. Le richieste restano nella cartella condivisa. Collega l’iPhone via USB e apri Rinnovi → Richieste PoseStore sul PC. Conferma ogni app già gestita dal Loader. Dopo il rinnovo puoi rimuovere la richiesta.")
             }
             Section {
                 if dated.isEmpty { Text("Nessuna data disponibile").foregroundStyle(.secondary) }
