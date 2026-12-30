@@ -2,7 +2,11 @@
 
 Prototipo SwiftUI per iPhone e iPad, da iOS 17. Progetto separato da [Pose's Ipa Loader per Windows](https://github.com/enricopos9-cpu/PoseIpaLoader).
 
-## Versione 0.8.1 in sviluppo
+## Versione 0.8.2 in sviluppo
+
+L’animazione silenziosa appare una volta all’avvio. Tocca lo schermo per saltarla. Puoi rivederla o disattivarla in Impostazioni → Aspetto. Viene saltata con Riduci movimento, tornando dal background o aprendo una IPA. Il filmato è incluso nel bundle. Per rigenerarlo servono Node, Playwright Core, Chrome, Three.js 0.180.0 e FFmpeg. Dalla radice esegui `node Scripts/render-intro.cjs`.
+
+## Versione 0.8.1
 
 Il percorso di firma usa Pose’s Ipa Loader su Windows. Per installare una IPA della libreria scegli **Prepara per Windows**, collega il dispositivo via USB e premi **Importa da PoseStore** sul PC. Accedi nella scheda Account del Loader, abilita Firma con Apple e, se desiderato, Rinnovo automatico prima di premere Installa. Per le IPA già sul PC basta Scegli IPA. I rinnovi automatici richiedono Windows acceso, sessione aperta, dispositivo raggiungibile e accesso ai servizi Apple.
 

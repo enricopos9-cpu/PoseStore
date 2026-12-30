@@ -4,6 +4,9 @@ final class PoseStoreUITests: XCTestCase {
     func testNavigation() {
         let app = XCUIApplication()
         app.launch()
+        if app.buttons["skipIntro"].waitForExistence(timeout: 2) {
+            app.buttons["skipIntro"].tap()
+        }
         XCTAssertTrue(app.buttons["chooseIPA"].waitForExistence(timeout: 10))
         app.tabBars.buttons["Esplora"].tap()
         XCTAssertTrue(app.navigationBars["Esplora"].waitForExistence(timeout: 4))

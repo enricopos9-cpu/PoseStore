@@ -14,6 +14,15 @@ private enum SectionTab: Hashable { case library, explore, catalog, profiles, se
 struct Home: View {
     private static let store = Library(root: URL.applicationSupportDirectory.appendingPathComponent("Packages"))
     @StateObject private var reminder = Reminder()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage("showLaunchIntro") private var introEnabled = true
+    @State private var introPending = true
+    private var showingIntro: Bool { introPending && introEnabled && !reduceMotion }
+
+    private func dismissIntro() {
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.22)) { introPending = false }
+    }
+
     @State private var records: [Record] = []
     @State private var search = ""
     @State private var importing = false
@@ -76,6 +85,12 @@ struct Home: View {
             NavigationStack {
                 Form {
                     Section("Aspetto") {
+                        Toggle("Animazione di apertura", isOn: $introEnabled)
+                        if reduceMotion {
+                            Text("Animazione sospesa da Riduci movimento.").font(.footnote)
+                        } else if introEnabled {
+                            Button("Rivedi animazione", systemImage: "play.circle") { introPending = true }
+                        }
                         Picker("Tema", selection: $theme) {
                             Text("Sistema").tag(0)
                             Text("Chiaro").tag(1)
@@ -139,11 +154,21 @@ struct Home: View {
                 .floatingSurface(RoundedRectangle(cornerRadius: 22))
             }
         }
+        .accessibilityHidden(showingIntro)
+        .allowsHitTesting(!showingIntro)
+        .overlay {
+            if showingIntro {
+                LaunchIntro(finish: dismissIntro).transition(.opacity)
+            }
+        }
+        .onAppear { if reduceMotion || !introEnabled { introPending = false } }
+        .onChange(of: reduceMotion) { _, value in if value { introPending = false } }
+        .onChange(of: phase) { _, value in if value == .background { introPending = false } }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.data], allowsMultipleSelection: true) { result in
             do { receive(try result.get()) }
             catch { failure = error.localizedDescription }
         }
-        .onOpenURL { receive([$0]) }
+        .onOpenURL { introPending = false; receive([$0]) }
         .alert("PoseStore", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
             Button("Chiudi", role: .cancel) {}
         } message: { Text(failure ?? "") }

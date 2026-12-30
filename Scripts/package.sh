@@ -8,6 +8,7 @@ xcodebuild -project PoseStore.xcodeproj -scheme PoseStore -configuration Release
 app="DerivedData/Build/Products/Release-iphoneos/PoseStore.app"
 test -x "$app/PoseStore"
 for cue in tap success warning; do test -s "$app/pose-$cue.wav"; done
+test -s "$app/PoseIntro.mp4"
 plutil -lint "$app/Info.plist"
 mkdir -p output
 stage="$(mktemp -d)"
